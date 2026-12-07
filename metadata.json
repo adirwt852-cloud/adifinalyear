@@ -1,0 +1,5 @@
+{
+  "name": "Archify + GraphFlow",
+  "description": "Interactive architecture diagram viewer, repository code-analysis workbench, and full-stack blast radius dependency analyzer.",
+  "requestFramePermissions": []
+}

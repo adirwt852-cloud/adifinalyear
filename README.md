@@ -1,11 +1,22 @@
-<div align="center">
+# Archify + GraphFlow
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+An integrated full-stack architecture diagrammer, interactive code analysis workbench, and blast radius dependency simulator.
 
-  <h1>Built with AI Studio</h2>
+## Features
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Interactive Diagrams & Code Analysis**: Render architecture, workflow, sequence, dataflow, ERD, class, tree, timeline, waterfall, and explainer diagrams. Trigger on-demand repository code analysis with 2D/3D dependency atlases and source readers.
+- **Full-Stack AST Scanning**: Automatically scans React frontend components, Express API routes, backend services, and database access points.
+- **What-If Blast Radius Simulation**: Simulate route removals, service failures, database outages, latency increases, and field renames to instantly evaluate failure propagation and UI component impacts.
+- **Scenario Comparison & Evaluation**: Compare two failure scenarios side by side, measure precision/recall/F1 accuracy with the evaluation harness, and generate confidence-gated CI/PR comments.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Getting Started
 
-</div>
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Start the development server:
+   ```bash
+   npm run dev
+   ```
+3. Open `http://localhost:3000` in your browser.

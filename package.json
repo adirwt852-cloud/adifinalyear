@@ -1,0 +1,41 @@
+{
+  "name": "archify-app",
+  "version": "3.3.5",
+  "private": true,
+  "type": "module",
+  "description": "Interactive architecture diagram viewer and repository code-analysis workbench.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --sourcemap --outfile=dist/server.mjs",
+    "start": "node dist/server.mjs",
+    "lint": "tsc --noEmit && node archify/bin/archify.mjs doctor",
+    "graphflow": "tsx packages/cli/bin/graphflow.js",
+    "eval": "tsx packages/cli/bin/graphflow.js eval",
+    "scan": "tsx packages/cli/bin/graphflow.js scan"
+  },
+  "dependencies": {
+    "@babel/parser": "^8.1.5",
+    "@babel/traverse": "^8.1.5",
+    "@babel/types": "^8.1.5",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/babel__traverse": "^7.28.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "commander": "^15.1.0",
+    "express": "^5.3.0",
+    "lucide-react": "^1.88.0",
+    "picocolors": "^1.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
