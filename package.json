@@ -14,12 +14,15 @@
     "lint": "tsc --noEmit && node archify/bin/archify.mjs doctor",
     "graphflow": "tsx packages/cli/bin/graphflow.js",
     "eval": "tsx packages/cli/bin/graphflow.js eval",
-    "scan": "tsx packages/cli/bin/graphflow.js scan"
+    "scan": "tsx packages/cli/bin/graphflow.js scan",
+    "mcp": "node packages/archify-mcp/bin/archify-mcp.mjs",
+    "mcp:build": "esbuild packages/archify-mcp/src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=packages/archify-mcp/dist/index.mjs"
   },
   "dependencies": {
     "@babel/parser": "^8.1.5",
     "@babel/traverse": "^8.1.5",
     "@babel/types": "^8.1.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/babel__traverse": "^7.28.0",
     "@types/express": "^5.0.6",
@@ -36,6 +39,7 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "zod": "^4.6.7"
   }
 }

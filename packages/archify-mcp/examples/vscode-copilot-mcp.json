@@ -1,0 +1,16 @@
+{
+  "servers": {
+    "archify-architecture": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/YOUR/GRAPHFLOW_REPO/packages/archify-mcp/bin/archify-mcp.mjs",
+        "--roots",
+        "/ABSOLUTE/PATH/TO/TARGET/PROJECT"
+      ],
+      "env": {
+        "GRAPHFLOW_URL": "http://127.0.0.1:3000"
+      }
+    }
+  }
+}

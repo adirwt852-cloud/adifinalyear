@@ -37,7 +37,7 @@ export class WhatIfSimulator {
         nodeId: node.id,
         node,
         status: 'Safe',
-        reason: 'Operating normally with no upstream failures detected.',
+        reason: 'This part works normally and is not affected by the change.',
         propagationPath: [],
         edgePath: []
       };
@@ -64,27 +64,27 @@ export class WhatIfSimulator {
     switch (scenario.action) {
       case 'remove_route':
         rootStatus = 'Failed';
-        rootReason = `Route ${rootNode.name} was removed or unmounted.`;
+        rootReason = `You chose to remove the "${rootNode.name}" API. Anything calling this API will no longer get a response.`;
         break;
       case 'service_fail':
         rootStatus = 'Failed';
-        rootReason = `Service method ${rootNode.name} threw an unhandled exception or failed.`;
+        rootReason = `"${rootNode.name}" stopped working because of an error. Features that depend on it will fail unless protected.`;
         break;
       case 'db_fail':
         rootStatus = 'Failed';
-        rootReason = `Database access point ${rootNode.name} failed (connection drop / query error).`;
+        rootReason = `The database query "${rootNode.name}" cannot connect. Features that load or save this data will stop working.`;
         break;
       case 'dependency_removed':
         rootStatus = 'Failed';
-        rootReason = `Dependency / node ${rootNode.name} was removed from the codebase.`;
+        rootReason = `"${rootNode.name}" was deleted. Any screen or service that depends on it will break.`;
         break;
       case 'latency_increase':
         rootStatus = 'Degraded';
-        rootReason = `High latency detected on ${rootNode.name} (+${scenario.latencyMs || 2000}ms).`;
+        rootReason = `"${rootNode.name}" became very slow (+${scenario.latencyMs || 2000}ms delay). Users waiting on it will see slow loading.`;
         break;
       case 'field_rename':
         rootStatus = 'Affected';
-        rootReason = `Response field '${scenario.field}' renamed to '${scenario.newField || 'unknown'}' on ${rootNode.name}.`;
+        rootReason = `The data field "${scenario.field}" was renamed to "${scenario.newField || 'newName'}" in "${rootNode.name}". Components using the old name may break.`;
         break;
     }
 
@@ -130,16 +130,16 @@ export class WhatIfSimulator {
         const callerNode = nodeMap.get(edge.source);
         if (!callerNode) continue;
 
+        const directDepName = nodeMap.get(chain[chain.length - 1])?.name || chain[chain.length - 1];
+
         // Determine caller's downstream status
         let callerStatus: NodeStatus = 'Failed';
         let explanation = '';
 
         if (scenario.action === 'latency_increase') {
-          // Latency cascades as Degraded across callers
           callerStatus = 'Degraded';
-          explanation = `${callerNode.name} (line ${edge.line}) degraded due to upstream latency (+${scenario.latencyMs || 2000}ms) from ${chain.map(id => nodeMap.get(id)?.name || id).join(' -> ')}.`;
+          explanation = `"${callerNode.name}" waits for "${directDepName}", so it will load slowly (+${scenario.latencyMs || 2000}ms delay) for users.`;
         } else if (scenario.action === 'field_rename') {
-          // Field-level blame tracking
           const field = scenario.field || '';
           const hasFieldBlame = edge.destructuredFields && edge.destructuredFields.includes(field);
           const compMeta = callerNode.metadata?.destructuredFields as string[] | undefined;
@@ -147,7 +147,7 @@ export class WhatIfSimulator {
 
           if (hasFieldBlame || compHasField) {
             callerStatus = 'Failed';
-            explanation = `${callerNode.name} (line ${edge.line}) breaks because it destructures '${field}', which was renamed on ${rootNode.name}.`;
+            explanation = `"${callerNode.name}" will break because it directly reads the "${field}" field (line ${edge.line}), which no longer exists after renaming.`;
             nodeResults[callerNode.id].fieldBlame = {
               field,
               line: edge.line,
@@ -156,7 +156,7 @@ export class WhatIfSimulator {
             };
           } else if (edge.type === 'calls' && callerNode.type === 'component') {
             callerStatus = 'Affected';
-            explanation = `${callerNode.name} consumes ${rootNode.name}. Response shape changed; verify manually.`;
+            explanation = `"${callerNode.name}" receives data from "${rootNode.name}". Please check it to make sure it does not use the old field name.`;
             nodeResults[callerNode.id].fieldBlame = {
               field,
               line: edge.line,
@@ -164,17 +164,16 @@ export class WhatIfSimulator {
               explanation
             };
           } else {
-            // Parent components that simply embed the child without calling the API or destructuring remain Safe
             callerStatus = 'Safe';
           }
         } else {
           // Failure scenario (route, service, or DB outage)
           if (edge.isTryCatchGuarded || callerNode.hasTryCatch) {
             callerStatus = 'Degraded';
-            explanation = `${callerNode.name} (${callerNode.file ? fileBasename(callerNode.file) : ''}:${edge.line}) is degraded because upstream dependency ${chain.map(id => nodeMap.get(id)?.name || id).join(' -> ')} failed, but the caller gracefully handles failure with try/catch error state.`;
+            explanation = `"${callerNode.name}" uses "${directDepName}", which stopped working. Good news: it has error protection (try/catch), so it won't crash and will show a fallback message instead.`;
           } else {
             callerStatus = 'Failed';
-            explanation = `${callerNode.name} (${callerNode.file ? fileBasename(callerNode.file) : ''}:${edge.line}) failed: unhandled dependency failure from ${chain.map(id => nodeMap.get(id)?.name || id).join(' -> ')}.`;
+            explanation = `"${callerNode.name}" depends on "${directDepName}", which stopped working. Because it has no error protection, "${callerNode.name}" will crash or break completely.`;
           }
         }
 

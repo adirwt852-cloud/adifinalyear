@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "archify-architecture": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/YOUR/GRAPHFLOW_REPO/packages/archify-mcp/bin/archify-mcp.mjs",
+        "--roots",
+        "/ABSOLUTE/PATH/TO/TARGET/PROJECT"
+      ],
+      "env": {
+        "GRAPHFLOW_URL": "http://127.0.0.1:3000"
+      },
+      "disabled": false,
+      "autoApprove": [
+        "analyze_project_architecture",
+        "list_modules_and_components",
+        "get_dependency_graph",
+        "inspect_module_or_file",
+        "get_source_context",
+        "analyze_impact_blast_radius",
+        "answer_architecture_question",
+        "generate_architecture_docs"
+      ]
+    }
+  }
+}

@@ -18,11 +18,9 @@ export class HtmlReporter {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GraphFlow - Blast Radius Report</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
-    body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    code, pre { font-family: 'JetBrains Mono', monospace; }
+    body { font-family: system-ui, -apple-system, sans-serif; background-color: #0f172a; color: #f8fafc; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    code, pre { font-family: monospace; }
     .node-safe { fill: #10b981; stroke: #047857; }
     .node-degraded { fill: #f59e0b; stroke: #b45309; }
     .node-affected { fill: #ef4444; stroke: #b91c1c; }

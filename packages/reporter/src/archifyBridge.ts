@@ -25,7 +25,10 @@ function mapNodeType(type: GraphNode['type']): 'frontend' | 'cloud' | 'backend' 
 export function graphflowToArchifyIr(
   graph: DependencyGraph,
   simulation?: SimulationResult | null,
+  options?: { maxNodes?: number; maxEdgesPerSource?: number },
 ) {
+  const maxNodes = options?.maxNodes ?? 24;
+  const maxEdgesPerSource = options?.maxEdgesPerSource ?? 14;
   const idMap = new Map<string, string>();
   const usedIds = new Set<string>();
   const components: Array<Record<string, any>> = [];
@@ -36,7 +39,47 @@ export function graphflowToArchifyIr(
     'db-access-point': [],
   };
 
-  for (const node of graph.nodes) {
+  const degree = new Map<string, number>();
+  for (const edge of graph.edges) {
+    degree.set(edge.source, (degree.get(edge.source) || 0) + 1);
+    degree.set(edge.target, (degree.get(edge.target) || 0) + 1);
+  }
+
+  const targetId = simulation?.scenario?.targetNodeId;
+  const connectedToImpacted = new Set<string>();
+  if (simulation) {
+    for (const edge of graph.edges) {
+      const sStatus = simulation.nodes?.[edge.source]?.status;
+      const tStatus = simulation.nodes?.[edge.target]?.status;
+      if (
+        edge.source === targetId ||
+        edge.target === targetId ||
+        (sStatus && sStatus !== 'Safe') ||
+        (tStatus && tStatus !== 'Safe')
+      ) {
+        connectedToImpacted.add(edge.source);
+        connectedToImpacted.add(edge.target);
+      }
+    }
+  }
+
+  const prioritizedNodes =
+    graph.nodes.length <= maxNodes
+      ? graph.nodes
+      : [...graph.nodes]
+          .sort((a, b) => {
+            const score = (n: GraphNode) => {
+              if (n.id === targetId) return 10000;
+              const st = simulation?.nodes?.[n.id]?.status;
+              if (st && st !== 'Safe') return 5000;
+              if (connectedToImpacted.has(n.id)) return 2000;
+              return degree.get(n.id) || 0;
+            };
+            return score(b) - score(a);
+          })
+          .slice(0, maxNodes);
+
+  for (const node of prioritizedNodes) {
     let archId = sanitizeId(node.id);
     let suffix = 1;
     while (usedIds.has(archId)) {
@@ -48,9 +91,16 @@ export function graphflowToArchifyIr(
 
     const simNode = simulation?.nodes?.[node.id];
     const status = simNode?.status;
+    const isRootTarget = simulation?.scenario?.targetNodeId === node.id;
     const tag =
-      status && status !== 'Safe'
-        ? status.toUpperCase()
+      isRootTarget
+        ? 'TARGET NODE'
+        : status === 'Failed'
+        ? 'WILL BREAK'
+        : status === 'Degraded'
+        ? 'SAFE FALLBACK'
+        : status === 'Affected'
+        ? 'CHECK NEEDED'
         : node.httpMethod
           ? node.httpMethod
           : undefined;
@@ -65,18 +115,34 @@ export function graphflowToArchifyIr(
     const comp: Record<string, any> = {
       id: archId,
       type: mapNodeType(node.type),
-      label: node.name || node.label,
+      label: (node.name || node.label).slice(0, 48),
       sublabel: sublabel.slice(0, 48),
     };
 
     if (tag) comp.tag = tag;
-    if (status && status !== 'Safe') {
-      comp.emphasis = true;
-      if (simNode.reason) {
+    if (simulation) {
+      if (isRootTarget || status === 'Failed') {
+        comp.change = 'removed';
+        comp.emphasis = true;
+      } else if (status === 'Degraded' || status === 'Affected') {
+        comp.change = 'modified';
+        comp.emphasis = true;
+      }
+      if (status && status !== 'Safe' && simNode?.reason) {
         comp.explanation = simNode.reason.slice(0, 280);
       }
     }
     components.push(comp);
+  }
+
+  if (components.length === 0) {
+    components.push({
+      id: 'empty-project',
+      type: 'cloud',
+      label: 'No JS/TS Routes or Components Found',
+      sublabel: 'Check project path or folder structure',
+      tag: 'EMPTY',
+    });
   }
 
   const boundaries: Array<Record<string, any>> = [];
@@ -104,11 +170,36 @@ export function graphflowToArchifyIr(
   }
 
   const seenEdgeIds = new Set<string>();
+  const edgesPerSourceCount = new Map<string, number>();
   const connections: Array<Record<string, any>> = [];
-  for (const edge of graph.edges) {
+  const sortedEdges = [...graph.edges].sort((a, b) => {
+    const aImp =
+      (simulation?.nodes?.[a.source]?.status && simulation.nodes[a.source].status !== 'Safe') ||
+      (simulation?.nodes?.[a.target]?.status && simulation.nodes[a.target].status !== 'Safe')
+        ? 1
+        : 0;
+    const bImp =
+      (simulation?.nodes?.[b.source]?.status && simulation.nodes[b.source].status !== 'Safe') ||
+      (simulation?.nodes?.[b.target]?.status && simulation.nodes[b.target].status !== 'Safe')
+        ? 1
+        : 0;
+    return bImp - aImp;
+  });
+
+  for (const edge of sortedEdges) {
     const from = idMap.get(edge.source);
     const to = idMap.get(edge.target);
     if (!from || !to || from === to) continue;
+
+    const sourceStatus = simulation?.nodes?.[edge.source]?.status;
+    const targetStatus = simulation?.nodes?.[edge.target]?.status;
+    const impacted =
+      (sourceStatus && sourceStatus !== 'Safe') ||
+      (targetStatus && targetStatus !== 'Safe');
+
+    const srcCount = edgesPerSourceCount.get(from) || 0;
+    if (!impacted && srcCount >= maxEdgesPerSource) continue;
+    edgesPerSourceCount.set(from, srcCount + 1);
 
     let edgeId = sanitizeId(`${from}-to-${to}`);
     let idx = 1;
@@ -117,11 +208,8 @@ export function graphflowToArchifyIr(
     }
     seenEdgeIds.add(edgeId);
 
-    const sourceStatus = simulation?.nodes?.[edge.source]?.status;
-    const targetStatus = simulation?.nodes?.[edge.target]?.status;
-    const impacted =
-      (sourceStatus && sourceStatus !== 'Safe') ||
-      (targetStatus && targetStatus !== 'Safe');
+    const sourceFailed = sourceStatus === 'Failed' || simulation?.scenario?.targetNodeId === edge.source;
+    const targetFailed = targetStatus === 'Failed' || simulation?.scenario?.targetNodeId === edge.target;
 
     const conn: Record<string, any> = {
       id: edgeId,
@@ -131,6 +219,8 @@ export function graphflowToArchifyIr(
     };
     if (impacted) {
       conn.variant = 'emphasis';
+      conn.emphasis = true;
+      conn.change = sourceFailed || targetFailed ? 'removed' : 'modified';
     } else if (edge.runtimeStatus === 'confirmed') {
       conn.variant = 'default';
     } else {
@@ -142,25 +232,25 @@ export function graphflowToArchifyIr(
   const cards: Array<Record<string, any>> = [
     {
       dot: 'cyan',
-      title: 'Full-Stack Topology',
+      title: 'Full-Stack Map',
       items: [
-        `${graph.summary.totalComponents} React components, ${graph.summary.totalRoutes} API routes`,
-        `${graph.summary.totalServices} services, ${graph.summary.totalDbAccessPoints} DB access points`,
-        `${graph.summary.matchRatePercentage}% route match rate`,
+        `${graph.summary.totalComponents} screens, ${graph.summary.totalRoutes} API routes`,
+        `${graph.summary.totalServices} backend services, ${graph.summary.totalDbAccessPoints} database queries`,
+        `${graph.summary.matchRatePercentage}% endpoints matched cleanly`,
       ],
     },
     {
       dot: simulation ? 'rose' : 'emerald',
-      title: simulation ? `Simulation: ${simulation.scenario.name}` : 'Baseline Health',
+      title: simulation ? 'Impact Summary' : 'System Status',
       items: simulation
         ? [
-            `${simulation.statusCounts.Failed} Failed, ${simulation.statusCounts.Degraded} Degraded`,
-            `${simulation.affectedComponentCount} UI components affected`,
-            `Max propagation depth: ${simulation.maxPropagationDepth}`,
+            `Target: ${simulation.scenario.targetNodeId.split(':').pop()}`,
+            `${simulation.statusCounts.Failed} part(s) will break completely`,
+            `${simulation.statusCounts.Degraded} part(s) protected by fallback error handling`,
           ]
         : [
-            `${graph.summary.confirmedEdges} runtime-confirmed edges`,
-            `${graph.summary.unconfirmedEdges} unconfirmed static edges`,
+            'All parts are connected and healthy',
+            'Select any target node above to test impact',
           ],
     },
   ];

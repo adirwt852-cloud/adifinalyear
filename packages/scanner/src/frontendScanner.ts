@@ -59,16 +59,18 @@ export class FrontendScanner {
 
     // 1. First scan for API client definition files (e.g. api-client.ts, api.ts, services/)
     for (const file of files) {
-      if (file.includes('api-client') || file.includes('api.ts') || file.includes('client.ts') || file.includes('endpoints')) {
+      const lower = file.toLowerCase();
+      if (lower.includes('api-client') || lower.endsWith('/api.ts') || lower.endsWith('/api.js') || lower.includes('client.ts') || lower.includes('endpoints')) {
         const mappings = this.scanApiClientFile(file);
         apiClientMappings.push(...mappings);
       }
     }
 
-    // 2. Scan React Component files
+    // 2. Scan React Component files (any .tsx/.jsx file, or .ts/.js component files)
     for (const file of files) {
-      // Exclude pure client definition from components
-      if (!file.includes('api-client') && (file.endsWith('.tsx') || file.endsWith('.jsx') || file.includes('Component') || file.includes('Dashboard') || file.includes('Profile') || file.includes('Button') || file.includes('Summary') || file.includes('View'))) {
+      const lower = file.toLowerCase();
+      if (lower.includes('api-client') || lower.endsWith('.test.tsx') || lower.endsWith('.spec.tsx')) continue;
+      if (file.endsWith('.tsx') || file.endsWith('.jsx') || file.includes('Component') || file.includes('Dashboard') || file.includes('Profile') || file.includes('Button') || file.includes('Summary') || file.includes('View')) {
         const fileComponents = this.scanComponentFile(file, apiClientMappings);
         components.push(...fileComponents);
       }
@@ -207,6 +209,8 @@ export class FrontendScanner {
       return components;
     }
 
+    const hasJsx = (node: any): boolean => /<[A-Za-z>]/.test(code.slice(node.start ?? 0, node.end ?? 0));
+
     traverse(ast, {
       // Function Component: export const UserProfile: React.FC = ... or function UserProfile()
       VariableDeclarator: (varPath: any) => {
@@ -216,21 +220,27 @@ export class FrontendScanner {
 
         if (name && /^[A-Z]/.test(name) && init && (init.type === 'ArrowFunctionExpression' || init.type === 'FunctionExpression')) {
           const comp = this.analyzeComponentNode(name, init, filePath, lines, apiClientMappings);
-          components.push(comp);
+          if (hasJsx(init) || comp.callSites.length > 0 || comp.subComponentsUsed.length > 0) {
+            components.push(comp);
+          }
         }
       },
       FunctionDeclaration: (funcPath: any) => {
         const name = funcPath.node.id?.name;
         if (name && /^[A-Z]/.test(name)) {
           const comp = this.analyzeComponentNode(name, funcPath.node, filePath, lines, apiClientMappings);
-          components.push(comp);
+          if (hasJsx(funcPath.node) || comp.callSites.length > 0 || comp.subComponentsUsed.length > 0) {
+            components.push(comp);
+          }
         }
       },
       ClassDeclaration: (classPath: any) => {
         const name = classPath.node.id?.name;
         if (name && /^[A-Z]/.test(name)) {
           const comp = this.analyzeComponentNode(name, classPath.node, filePath, lines, apiClientMappings);
-          components.push(comp);
+          if (hasJsx(classPath.node) || comp.callSites.length > 0 || comp.subComponentsUsed.length > 0) {
+            components.push(comp);
+          }
         }
       }
     });
@@ -338,7 +348,39 @@ export class FrontendScanner {
             destructuredFields: Array.from(destructuredFields)
           });
         }
-        // 2. Shared API Client Call: api.getUser(id) or api.listUsers()
+        // 2. axios calls: axios.get('/api/users') or axios.post(...)
+        else if (
+          callee.type === 'MemberExpression' &&
+          callee.object?.name?.toLowerCase() === 'axios' &&
+          ['get', 'post', 'put', 'delete', 'patch'].includes((callee.property?.name || '').toLowerCase())
+        ) {
+          const args = callPath.node.arguments;
+          const httpMethod = callee.property.name.toUpperCase();
+          let urlLiteral: string | undefined;
+          let urlTemplate: string | undefined;
+          let normalizedPattern = '';
+          if (args[0]?.type === 'StringLiteral') {
+            urlLiteral = args[0].value;
+            normalizedPattern = args[0].value;
+          } else if (args[0]?.type === 'TemplateLiteral') {
+            urlTemplate = args[0].quasis.map((q: any) => q.value.raw).join('${var}');
+            normalizedPattern = this.normalizeTemplateToPattern(args[0]);
+          }
+          callSites.push({
+            callerComponent: name,
+            callType: 'axios',
+            expression: expressionText,
+            httpMethod,
+            urlLiteral,
+            urlTemplate,
+            normalizedPattern,
+            file: filePath,
+            line: callLine,
+            isTryCatchGuarded,
+            destructuredFields: Array.from(destructuredFields)
+          });
+        }
+        // 3. Shared API Client Call: api.getUser(id) or api.listUsers()
         else if (callee.type === 'MemberExpression') {
           const objName = callee.object?.name;
           const propName = callee.property?.name;
@@ -428,16 +470,27 @@ export class FrontendScanner {
     return pattern;
   }
 
-  private getAllFiles(dir: string): string[] {
+  private getAllFiles(dir: string, isRoot = true): string[] {
     let results: string[] = [];
     if (!fs.existsSync(dir)) return results;
     const list = fs.readdirSync(dir);
     for (const file of list) {
-      if (file === 'node_modules' || file === 'dist' || file === '.git') continue;
+      if (
+        file === 'node_modules' ||
+        file === 'dist' ||
+        file === 'build' ||
+        file === '.next' ||
+        file === '.git' ||
+        file === 'archify' ||
+        file === 'coverage' ||
+        (isRoot && file === 'fixtures')
+      ) {
+        continue;
+      }
       const fullPath = path.join(dir, file);
       const stat = fs.statSync(fullPath);
       if (stat && stat.isDirectory()) {
-        results = results.concat(this.getAllFiles(fullPath));
+        results = results.concat(this.getAllFiles(fullPath, false));
       } else {
         results.push(fullPath);
       }

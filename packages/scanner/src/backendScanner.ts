@@ -21,6 +21,13 @@ export interface BackendRouteInfo {
     file?: string;
     line: number;
   }>;
+  dbCalls?: Array<{
+    dbAccessName: string;
+    patternType: string;
+    line: number;
+    collectionOrTable?: string;
+    operation?: string;
+  }>;
   responseShape?: Record<string, string>;
   codeSnippet?: string;
 }
@@ -86,25 +93,27 @@ export class BackendScanner {
     const services: BackendServiceInfo[] = [];
     const dbAccessMap = new Map<string, { id: string; name: string; file: string; line: number; operation: string; target: string }>();
 
-    const files = this.getAllFiles(backendDir).filter(f => f.endsWith('.ts') || f.endsWith('.js'));
+    const files = this.getAllFiles(backendDir).filter(
+      f =>
+        (f.endsWith('.ts') || f.endsWith('.js') || f.endsWith('.mjs') || f.endsWith('.cjs')) &&
+        !f.endsWith('.d.ts') &&
+        !f.includes('.test.') &&
+        !f.includes('.spec.')
+    );
 
     // 1. Scan Services
     for (const file of files) {
-      if (file.includes('service') || file.includes('services')) {
-        const fileServices = this.scanServiceFile(file);
-        services.push(...fileServices);
-      }
+      const fileServices = this.scanServiceFile(file);
+      services.push(...fileServices);
     }
 
-    // 2. Scan Routes
+    // 2. Scan Routes across all backend source files
     for (const file of files) {
-      if (file.includes('route') || file.includes('routes') || file.includes('controller') || file.includes('server.ts') || file.includes('app.ts')) {
-        const fileRoutes = this.scanRouteFile(file);
-        routes.push(...fileRoutes);
-      }
+      const fileRoutes = this.scanRouteFile(file);
+      routes.push(...fileRoutes);
     }
 
-    // 3. Collect DB Access Points
+    // 3. Collect DB Access Points from both services and route handlers
     for (const svc of services) {
       for (const dbCall of svc.dbCalls) {
         const dbId = `db:${dbCall.dbAccessName}`;
@@ -113,6 +122,21 @@ export class BackendScanner {
             id: dbId,
             name: dbCall.dbAccessName,
             file: svc.file,
+            line: dbCall.line,
+            operation: dbCall.operation || 'query',
+            target: dbCall.collectionOrTable || 'database'
+          });
+        }
+      }
+    }
+    for (const route of routes) {
+      for (const dbCall of route.dbCalls || []) {
+        const dbId = `db:${dbCall.dbAccessName}`;
+        if (!dbAccessMap.has(dbId)) {
+          dbAccessMap.set(dbId, {
+            id: dbId,
+            name: dbCall.dbAccessName,
+            file: route.file,
             line: dbCall.line,
             operation: dbCall.operation || 'query',
             target: dbCall.collectionOrTable || 'database'
@@ -233,11 +257,8 @@ export class BackendScanner {
       }
     });
 
-    // Determine router mount prefix from filename or convention
-    let prefix = '/api';
     const filename = path.basename(filePath).toLowerCase();
-    if (filename.includes('user')) prefix = '/api';
-    if (filename.includes('order')) prefix = '/api';
+    const isSubRouterFile = filename.includes('route') || filename.includes('controller');
 
     traverse(ast, {
       CallExpression: (nodePath: any) => {
@@ -249,6 +270,11 @@ export class BackendScanner {
           callee.property.type === 'Identifier' &&
           ['get', 'post', 'put', 'delete', 'patch'].includes(callee.property.name)
         ) {
+          const objName = callee.object?.type === 'Identifier' ? callee.object.name.toLowerCase() : '';
+          if (objName && !['app', 'router', 'server', 'api', 'userrouter', 'orderrouter'].includes(objName) && !objName.endsWith('router')) {
+            return;
+          }
+
           const method = callee.property.name;
           const args = nodePath.node.arguments;
           if (args.length >= 2 && (args[0].type === 'StringLiteral' || args[0].type === 'TemplateLiteral')) {
@@ -259,12 +285,16 @@ export class BackendScanner {
               routePath = args[0].quasis.map((q: any) => q.value.raw).join(':param');
             }
 
-            // Clean full path
-            const fullPath = routePath.startsWith('/api') ? routePath : `${prefix}${routePath.startsWith('/') ? routePath : `/${routePath}`}`;
+            if (!routePath.startsWith('/')) return;
+
+            // Preserve explicit root paths on app/server; prefix /api on modular sub-routers unless already prefixed
+            const needsApiPrefix = isSubRouterFile && objName !== 'app' && !routePath.startsWith('/api');
+            const fullPath = needsApiPrefix ? `/api${routePath}` : routePath;
 
             const handlerArg = args[args.length - 1];
             let handlerName = 'anonymousHandler';
             let servicesCalled: any[] = [];
+            let dbCalls: any[] = [];
             let responseShape: Record<string, string> | undefined;
             let handlerLine = nodePath.node.loc?.start.line || 1;
 
@@ -277,6 +307,7 @@ export class BackendScanner {
             } else {
               // Direct inline handler
               servicesCalled = this.findServiceCallsInNode(nodePath);
+              dbCalls = this.findDbCallsInNode(nodePath);
               responseShape = this.inferResponseShape(nodePath);
             }
 
@@ -291,6 +322,7 @@ export class BackendScanner {
               endLine: nodePath.node.loc?.end.line,
               handlerName,
               servicesCalled,
+              dbCalls,
               responseShape: responseShape || { id: 'string', status: 'string' },
               codeSnippet: snippet
             });
@@ -477,16 +509,50 @@ export class BackendScanner {
     return shape;
   }
 
-  private getAllFiles(dir: string): string[] {
+  private findDbCallsInNode(nodePath: any): any[] {
+    const dbCalls: any[] = [];
+    nodePath.traverse({
+      CallExpression: (callPath: any) => {
+        const callee = callPath.node.callee;
+        if (callee.type === 'MemberExpression') {
+          const objName = this.getMemberExpressionString(callee);
+          if (this.isDbCall(objName)) {
+            const parts = objName.split('.');
+            dbCalls.push({
+              dbAccessName: objName,
+              patternType: 'orm_call',
+              line: callPath.node.loc?.start.line || 1,
+              collectionOrTable: parts.length > 2 ? parts[1] : 'default',
+              operation: parts[parts.length - 1],
+            });
+          }
+        }
+      },
+    });
+    return dbCalls;
+  }
+
+  private getAllFiles(dir: string, isRoot = true): string[] {
     let results: string[] = [];
     if (!fs.existsSync(dir)) return results;
     const list = fs.readdirSync(dir);
     for (const file of list) {
-      if (file === 'node_modules' || file === 'dist' || file === '.git') continue;
+      if (
+        file === 'node_modules' ||
+        file === 'dist' ||
+        file === 'build' ||
+        file === '.next' ||
+        file === '.git' ||
+        file === 'archify' ||
+        file === 'coverage' ||
+        (isRoot && file === 'fixtures')
+      ) {
+        continue;
+      }
       const fullPath = path.join(dir, file);
       const stat = fs.statSync(fullPath);
       if (stat && stat.isDirectory()) {
-        results = results.concat(this.getAllFiles(fullPath));
+        results = results.concat(this.getAllFiles(fullPath, false));
       } else {
         results.push(fullPath);
       }

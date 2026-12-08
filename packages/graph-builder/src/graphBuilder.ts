@@ -56,7 +56,7 @@ export class GraphBuilder {
       }
     }
 
-    // 4. Add Route -> Service function edges
+    // 4. Add Route -> Service function edges (and direct Route -> DB edges)
     for (const route of backendScan.routes) {
       const routeId = `route:${route.method.toUpperCase()}:${route.fullPath}`;
       for (const svcCall of route.servicesCalled) {
@@ -72,6 +72,22 @@ export class GraphBuilder {
             line: svcCall.line || route.line,
             confidence: 'high',
             notes: `Route handler ${route.handlerName || ''} invokes ${svcCall.serviceName}.${svcCall.methodName}()`
+          });
+        }
+      }
+      for (const dbCall of route.dbCalls || []) {
+        const dbId = `db:${dbCall.dbAccessName}`;
+        if (nodesMap.has(dbId)) {
+          const edgeId = `edge:${routeId}->${dbId}`;
+          edgesMap.set(edgeId, {
+            id: edgeId,
+            source: routeId,
+            target: dbId,
+            type: 'queries',
+            file: route.file,
+            line: dbCall.line || route.line,
+            confidence: 'high',
+            notes: `Route ${route.fullPath} directly executes ${dbCall.dbAccessName}`
           });
         }
       }

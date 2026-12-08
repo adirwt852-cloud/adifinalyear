@@ -7,15 +7,18 @@ interface Props {
   simulation: SimulationResult | null;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
+  theme?: 'light' | 'dark';
 }
 
-export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId, onSelectNode }) => {
+export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId, onSelectNode, theme = 'light' }) => {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [filterType, setFilterType] = useState<string>('all');
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const isLight = theme === 'light';
 
   // Group nodes by architectural layer
   const layout = useMemo(() => {
@@ -106,34 +109,44 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
   };
 
   return (
-    <div className="relative w-full h-[640px] bg-slate-950 border border-slate-800 rounded-xl overflow-hidden select-none flex flex-col">
+    <div className={`relative w-full h-[640px] rounded-xl overflow-hidden select-none flex flex-col ${
+      isLight ? 'bg-slate-50 border border-slate-200/90 shadow-2xs' : 'bg-slate-950 border border-slate-800'
+    }`}>
       {/* Top Floating Overlay Control Bar */}
       <div className="absolute top-3 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
-        <div className="flex items-center space-x-2 bg-slate-900/90 backdrop-blur border border-slate-800 p-1.5 rounded-lg shadow-xl pointer-events-auto">
+        <div className={`flex items-center space-x-2 backdrop-blur p-1.5 rounded-lg shadow-sm pointer-events-auto border ${
+          isLight ? 'bg-white/95 border-slate-200 text-slate-700' : 'bg-slate-900/90 border-slate-800 text-slate-200'
+        }`}>
           <button
             onClick={() => setZoom(z => Math.min(z + 0.15, 2.2))}
-            className="p-1.5 hover:bg-slate-800 rounded text-slate-300 hover:text-white transition"
+            className={`p-1.5 rounded transition ${
+              isLight ? 'hover:bg-slate-100 text-slate-600 hover:text-slate-900' : 'hover:bg-slate-800 text-slate-300 hover:text-white'
+            }`}
             title="Zoom In"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
           <button
             onClick={() => setZoom(z => Math.max(z - 0.15, 0.5))}
-            className="p-1.5 hover:bg-slate-800 rounded text-slate-300 hover:text-white transition"
+            className={`p-1.5 rounded transition ${
+              isLight ? 'hover:bg-slate-100 text-slate-600 hover:text-slate-900' : 'hover:bg-slate-800 text-slate-300 hover:text-white'
+            }`}
             title="Zoom Out"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
           <button
             onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}
-            className="p-1.5 hover:bg-slate-800 rounded text-slate-300 hover:text-white transition text-xs flex items-center gap-1 font-medium"
+            className={`p-1.5 rounded transition text-xs flex items-center gap-1 font-medium ${
+              isLight ? 'hover:bg-slate-100 text-slate-600 hover:text-slate-900' : 'hover:bg-slate-800 text-slate-300 hover:text-white'
+            }`}
             title="Reset Pan & Zoom"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
           </button>
 
-          <div className="h-4 w-px bg-slate-800 mx-1"></div>
+          <div className={`h-4 w-px mx-1 ${isLight ? 'bg-slate-200' : 'bg-slate-800'}`}></div>
 
           {/* Filter selector */}
           <div className="flex items-center space-x-1 text-xs">
@@ -142,7 +155,11 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                 key={ft}
                 onClick={() => setFilterType(ft)}
                 className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                  filterType === ft ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  filterType === ft
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : isLight
+                    ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {ft === 'all' ? 'All Layers' : ft.replace('-function', '').replace('-point', '')}
@@ -152,22 +169,24 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
         </div>
 
         {/* Legend */}
-        <div className="flex items-center space-x-3 bg-slate-900/90 backdrop-blur border border-slate-800 px-3 py-1.5 rounded-lg shadow-xl text-xs pointer-events-auto">
+        <div className={`flex items-center space-x-3 backdrop-blur px-3 py-1.5 rounded-lg shadow-sm text-xs pointer-events-auto border ${
+          isLight ? 'bg-white/95 border-slate-200 text-slate-600' : 'bg-slate-900/90 border-slate-800 text-slate-300'
+        }`}>
           <div className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span className="text-slate-300 text-[11px]">Safe</span>
+            <span className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>Safe</span>
           </div>
           <div className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-            <span className="text-slate-300 text-[11px]">Degraded (Try/Catch)</span>
+            <span className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>Degraded (Try/Catch)</span>
           </div>
           <div className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-            <span className="text-slate-300 text-[11px]">Failed / Broken</span>
+            <span className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>Failed / Broken</span>
           </div>
           <div className="flex items-center space-x-1.5">
-            <span className="w-3 h-0.5 border-t border-dashed border-slate-400"></span>
-            <span className="text-slate-400 text-[11px]">Unconfirmed</span>
+            <span className={`w-3 h-0.5 border-t border-dashed ${isLight ? 'border-slate-400' : 'border-slate-400'}`}></span>
+            <span className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Unconfirmed</span>
           </div>
         </div>
       </div>
@@ -184,10 +203,16 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
       >
         <defs>
           <pattern id="grid-pattern" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" strokeWidth="0.8" opacity="0.6" />
+            <path
+              d="M 40 0 L 0 0 0 40"
+              fill="none"
+              stroke={isLight ? '#cbd5e1' : '#1e293b'}
+              strokeWidth="0.8"
+              opacity={isLight ? 0.75 : 0.6}
+            />
           </pattern>
           <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto">
-            <polygon points="0 0, 8 3, 0 6" fill="#64748b" />
+            <polygon points="0 0, 8 3, 0 6" fill={isLight ? '#6366f1' : '#64748b'} />
           </marker>
           <marker id="arrowhead-failed" markerWidth="8" markerHeight="6" refX="6" refY="3" orient="auto">
             <polygon points="0 0, 8 3, 0 6" fill="#ef4444" />
@@ -206,16 +231,16 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                 width={220}
                 height={600}
                 rx={12}
-                fill="#0f172a"
-                fillOpacity="0.4"
-                stroke="#1e293b"
+                fill={isLight ? '#ffffff' : '#0f172a'}
+                fillOpacity={isLight ? 0.75 : 0.4}
+                stroke={isLight ? '#cbd5e1' : '#1e293b'}
                 strokeDasharray="4 4"
               />
               <text
                 x={val.x}
                 y={50}
                 textAnchor="middle"
-                fill="#94a3b8"
+                fill={isLight ? '#475569' : '#94a3b8'}
                 fontSize="12"
                 fontWeight="700"
                 letterSpacing="0.05em"
@@ -238,7 +263,13 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
             const isSelected = selectedNodeId === edge.source || selectedNodeId === edge.target;
             const isUnconfirmed = edge.runtimeStatus === 'unconfirmed';
 
-            const strokeColor = isFailing ? '#ef4444' : isSelected ? '#818cf8' : isUnconfirmed ? '#64748b' : '#38bdf8';
+            const strokeColor = isFailing
+              ? '#ef4444'
+              : isSelected
+              ? (isLight ? '#4f46e5' : '#818cf8')
+              : isUnconfirmed
+              ? (isLight ? '#94a3b8' : '#64748b')
+              : (isLight ? '#6366f1' : '#38bdf8');
             const strokeWidth = isSelected ? 2.8 : isFailing ? 2.2 : 1.4;
 
             // Bezier curve between layers
@@ -262,7 +293,7 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                     cy={(srcPos.y + tgtPos.y) / 2}
                     r={5}
                     fill="#f59e0b"
-                    stroke="#1e293b"
+                    stroke={isLight ? '#ffffff' : '#1e293b'}
                     strokeWidth="1.5"
                   >
                     <title>Guarded by try/catch</title>
@@ -319,10 +350,10 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                   width={170}
                   height={48}
                   rx={8}
-                  fill="#0f172a"
-                  stroke={isSelected ? '#818cf8' : colors.border}
+                  fill={isLight ? '#ffffff' : '#0f172a'}
+                  stroke={isSelected ? (isLight ? '#4f46e5' : '#818cf8') : colors.border}
                   strokeWidth={isSelected ? 2.5 : 1.5}
-                  className="transition-all duration-150 group-hover:fill-slate-800"
+                  className={`transition-all duration-150 ${isLight ? 'group-hover:fill-slate-50' : 'group-hover:fill-slate-800'}`}
                 />
 
                 {/* Status Indicator Pip */}
@@ -332,7 +363,7 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                 <text
                   x={-58}
                   y={-3}
-                  fill="#f8fafc"
+                  fill={isLight ? '#0f172a' : '#f8fafc'}
                   fontSize="11"
                   fontWeight="600"
                   className="truncate"
@@ -344,7 +375,7 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                 <text
                   x={-58}
                   y={13}
-                  fill="#94a3b8"
+                  fill={isLight ? '#64748b' : '#94a3b8'}
                   fontSize="9"
                   fontFamily="monospace"
                 >
@@ -354,8 +385,27 @@ export const GraphCanvas: React.FC<Props> = ({ graph, simulation, selectedNodeId
                 {/* Try/Catch Resilience Tag */}
                 {node.hasTryCatch && (
                   <g transform="translate(62, -14)">
-                    <rect x={-8} y={-4} width={24} height={14} rx={3} fill="#f59e0b" fillOpacity="0.2" stroke="#f59e0b" strokeWidth="0.8" />
-                    <text x={4} y={6} textAnchor="middle" fill="#fef3c7" fontSize="8" fontWeight="bold">TRY</text>
+                    <rect
+                      x={-8}
+                      y={-4}
+                      width={24}
+                      height={14}
+                      rx={3}
+                      fill={isLight ? '#fef3c7' : '#f59e0b'}
+                      fillOpacity={isLight ? 0.9 : 0.2}
+                      stroke="#f59e0b"
+                      strokeWidth="0.8"
+                    />
+                    <text
+                      x={4}
+                      y={6}
+                      textAnchor="middle"
+                      fill={isLight ? '#92400e' : '#fef3c7'}
+                      fontSize="8"
+                      fontWeight="bold"
+                    >
+                      TRY
+                    </text>
                   </g>
                 )}
               </g>

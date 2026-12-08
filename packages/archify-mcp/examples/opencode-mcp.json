@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "archify-architecture": {
+      "type": "local",
+      "command": [
+        "node",
+        "/ABSOLUTE/PATH/TO/YOUR/GRAPHFLOW_REPO/packages/archify-mcp/bin/archify-mcp.mjs",
+        "--roots",
+        "/ABSOLUTE/PATH/TO/TARGET/PROJECT"
+      ],
+      "environment": {
+        "GRAPHFLOW_URL": "http://127.0.0.1:3000"
+      },
+      "enabled": true
+    }
+  }
+}
